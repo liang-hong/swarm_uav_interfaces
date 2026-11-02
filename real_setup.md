@@ -26,7 +26,7 @@
 
 | 用途 | 端口 | 说明 |
 |---|---|---|
-| bridge topic（每台机） | bundle：`4200`；legacy：`4200 + idx`（idx=0..10） | 当前 `packing=bundle`、`bundle_port=4200`；同队及 GCS 不可混跑两种协议 |
+| bridge topic（每台机） | bundle：`4200`；legacy：`4200 + idx`（idx=0..12，共 13 个 topic） | 当前 `packing=bundle`、`bundle_port=4200`；同队及 GCS 不可混跑两种协议 |
 | bridge service（每台机） | `14000` | `service_base_port=14000`（冻结） |
 | GCS_A TCP server | `39001` | 仅 GCS_A 对上位机/runtime；监听 `0.0.0.0` |
 | 本机 ROS Master | `11311` | 每台机各自本地 Master，不跨机 |
@@ -189,7 +189,7 @@ mkdir -p "$ROS_LOG_DIR"
 | `tcp_to_ros/config/calibration_defaults.yaml` | `calibration_uavs`（默认 UAV1–UAV6，参与原点/航向冻结）、`all_uavs`（默认 UAV1–UAV16，仅确认记账） |
 | `swarm_topology_bridge/config/topology.yaml` | `GCS_A` + `UAV1..UAV16` 物理 IP；`port_offset: 0`；当前 `packing: bundle`、`bundle_port: 4200`、`bundle_tick_hz: 10`、`service_base_port: 14000`；生产 topic/service 与接收矩阵 |
 | 机载 MAVROS launch（`/opt/ros/noetic/share/mavros/launch/px4.launch`，现场 `px4_multi.launch`） | 现场按机配置 `fcu_url`、`tgt_system`（实测 UAV6：`udp://:15500@`、`6`）；本工作区机载入口 `uav_offboard_ego_real.launch` **不传**这两个参数 |
-| 防火墙 | 当前 bundle：每机 `4200`（topic）、`14000`（service）、GCS_A `39001`（对上位机）；legacy 才使用 `4200–4210`，本流程不自动修改防火墙 |
+| 防火墙 | 当前 bundle：每机 `4200`（topic）、`14000`（service）、GCS_A `39001`（对上位机）；legacy 才使用 `4200–4212`（13 个 topic），本流程不自动修改防火墙 |
 
 启动校验（失败即拒绝启动，fail-closed）：
 
@@ -403,7 +403,7 @@ env -u ROS_HOSTNAME ROS_IP=192.168.5.241 ROS_MASTER_URI=http://localhost:11311 \
 |---|---|---|
 | bridge 启动即退出：`无法根据 hostname/IP 解析本机 UAV 名称` | hostname ≠ `UAVn`，或不在 `topology.yaml` | 修正 hostname 为 `UAVn`；或 launch 显式传 `uav_name:=UAVn` |
 | 标定长期不 ready | `calibration_uavs` 成员未在线 / 已 armed / 采样不足 / 航向 > 30° | 查 `gcs_a_calibration` 逐机 ready 日志；确认计算集合成员全在线且 disarm、数据连续 2s |
-| GCS_A `rosservice list` 无 `/UAVn/uav_task` | 该机 bridge/executor 未起；ZMQ 端口被占 | 检查该机进程；确认 `14000`、bundle `4200`（legacy `4200–4210`）未被旧进程占用；核对防火墙 |
+| GCS_A `rosservice list` 无 `/UAVn/uav_task` | 该机 bridge/executor 未起；ZMQ 端口被占 | 检查该机进程；确认 `14000`、bundle `4200`（legacy `4200–4212`）未被旧进程占用；核对防火墙 |
 | `39001` 无监听 / 连接被拒 | tcp_server 未起，或残留进程占用 | `ss -ltnp \| grep 39001`；清理残留后重启 GCS_A 入口 |
 | MAVROS 未 `connected` | 机载 MAVROS launch 的 `fcu_url` / `tgt_system` 与实际链路不符；串口权限 / 波特率 | 核对机载 MAVROS launch（`px4.launch`、现场 `px4_multi.launch`）的 `fcu_url`、`tgt_system` 与飞控一致；`ls -l /dev/ttyACM*`；用户加入 `dialout` 组 |
 | 整组 FAILURE 且机载有 `MIN_DISTANCE_BREACH` | 真实安全事件（物理接近 → 组级 BRAKE_HOLD） | 属被测行为：保留机载 rosout/ulog 证据，整体收口后重来 |
